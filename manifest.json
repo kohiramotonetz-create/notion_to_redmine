@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Notion to Redmine Sync Tool",
+  "version": "1.0",
+  "description": "NotionのタスクをMyRedmineへ同期します。",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://api.notion.com/*",
+    "https://1to1netz.cloud.redmine.jp/*"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  }
+}

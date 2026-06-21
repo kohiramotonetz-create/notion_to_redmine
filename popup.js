@@ -48,7 +48,6 @@ document.getElementById('sync-btn').addEventListener('click', async () => {
       const props = task.properties;
 
       const title = props["題名"]?.title[0]?.plain_text || "無題のタスク";
-      const description = props["説明"]?.rich_text[0]?.plain_text || "";
       const startDate = props["開始日"]?.date?.start || null;
       const dueDate = props["期日"]?.date?.start || null;
 
@@ -60,7 +59,75 @@ document.getElementById('sync-btn').addEventListener('click', async () => {
 
       const watcherNames = props["ウォッチャー"]?.multi_select?.map(item => item.name) || 
                            props["ウォッチャー"]?.people?.map(user => user.name) || [];
+  // =================================================================
+      // 【トグル内部追跡対応版】Notionのページ本文を取得する
+      // =================================================================
+      let description = "";
+      try {
+        // ブロックの子要素を再帰的に取得してマークダウン化する共通関数
+        const getBlocksMarkdown = async (blockId, indent = "") => {
+          const res = await fetch(`https://api.notion.com/v1/blocks/${blockId}/children?page_size=100`, {
+            method: 'GET',
+            headers: {
+              'Authorization': `Bearer ${NOTION_API_KEY}`,
+              'Notion-Version': '2022-06-28'
+            }
+          });
 
+          if (!res.ok) return "";
+          const data = await res.json();
+          let markdownParts = [];
+
+          for (const block of data.results) {
+            const type = block.type;
+            const textArray = block[type]?.rich_text;
+            if (!textArray) continue;
+
+            const plainText = textArray.map(t => t.plain_text).join("");
+            let currentLine = "";
+
+            // ブロックの種類に応じてマークダウン化
+            switch (type) {
+              case "heading_1": currentLine = `# ${plainText}`; break;
+              case "heading_2": currentLine = `## ${plainText}`; break;
+              case "heading_3": currentLine = `### ${plainText}`; break;
+              case "bulleted_list_item": currentLine = `* ${plainText}`; break;
+              case "numbered_list_item": currentLine = `1. ${plainText}`; break;
+              case "quote": currentLine = `> ${plainText}`; break;
+              case "to_do": 
+                const checked = block[type].checked ? "[x]" : "[ ]";
+                currentLine = `* ${checked} ${plainText}`; 
+                break;
+              case "toggle": currentLine = `* ${plainText}`; break; // トグルの親
+              default: currentLine = plainText; break;
+            }
+
+            if (currentLine !== "") {
+              markdownParts.push(indent + currentLine);
+            }
+
+            // 【超重要】トグルなど、子要素（中身）を持っている場合はさらに深く掘り下げる
+            if (block.has_children) {
+              // 子要素にはスペース4つのインデントを付与して読みやすくする
+              const childrenMarkdown = await getBlocksMarkdown(block.id, indent + "    ");
+              if (childrenMarkdown !== "") {
+                markdownParts.push(childrenMarkdown);
+              }
+            }
+          }
+
+          return markdownParts.join("\n");
+        };
+
+        // ページのルート（最上階）からパースを開始
+        description = await getBlocksMarkdown(task.id);
+
+      } catch (blockError) {
+        console.error("本文の取得・トグル解析に失敗しました:", blockError);
+        description = "";
+      }
+      // =================================================================
+　　　
       // config.js のマスターマップから各種IDへ完璧に変換
       const projectId = CONFIG.PROJECT_MAP[projectName] || null;
       const trackerId = CONFIG.TRACKER_MAP[trackerName] || 1; // デフォルト: ToDo(報告不要) [cite: 17]
